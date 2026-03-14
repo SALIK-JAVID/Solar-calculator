@@ -1,0 +1,941 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Solar Estimate Calculator</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    html, body { margin: 0; padding: 0; min-height: 100vh; }
+    * { font-family: 'Space Grotesk', sans-serif; }
+    .tab-active { background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); color: white; }
+    .tab-inactive { background: #1e293b; color: #94a3b8; }
+    .glass-card { background: rgba(30,41,59,0.8); backdrop-filter: blur(10px); border: 1px solid rgba(248,250,252,0.1); }
+    .input-field { background: #0f172a; border: 1px solid #334155; color: white; width: 100%; padding: 8px 12px; border-radius: 8px; }
+    .input-field:focus { border-color: #f59e0b; outline: none; box-shadow: 0 0 0 3px rgba(245,158,11,0.2); }
+    select.input-field option { background: #1e293b; }
+    .btn-primary { background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); color: white; border: none; cursor: pointer; }
+    .btn-primary:hover { background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%); }
+    .btn-secondary { background: #334155; color: white; border: none; cursor: pointer; }
+    .btn-secondary:hover { background: #475569; }
+    .btn-danger { background: #991b1b; color: white; border: none; cursor: pointer; }
+    .btn-danger:hover { background: #b91c1c; }
+    @keyframes fadeIn { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
+    .animate-in { animation: fadeIn 0.3s ease-out forwards; }
+    #toast-container { position: fixed; bottom: 20px; right: 20px; z-index: 9999; display: flex; flex-direction: column; gap: 8px; }
+    .toast { padding: 12px 20px; border-radius: 8px; animation: fadeIn 0.3s ease-out; font-size: 14px; }
+    .toast-success { background: #065f46; color: white; }
+    .toast-error { background: #991b1b; color: white; }
+    .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.6); backdrop-filter: blur(4px); z-index: 50; display: none; align-items: center; justify-content: center; padding: 16px; }
+    .modal-overlay.open { display: flex; }
+  </style>
+</head>
+<body style="background: linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #0f172a 100%); color: #f1f5f9; min-height: 100vh;">
+
+<!-- Header -->
+<header style="border-bottom: 1px solid rgba(100,116,139,0.3); padding: 24px;">
+  <div class="max-w-6xl mx-auto" style="display:flex; align-items:center; justify-content:space-between;">
+    <div style="display:flex; align-items:center; gap:12px;">
+      <div class="btn-primary" style="width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;">
+        <svg width="24" height="24" fill="none" stroke="white" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/>
+        </svg>
+      </div>
+      <h1 style="font-size:22px;font-weight:700;color:white;margin:0;">Solar Estimate Calculator</h1>
+    </div>
+    <div style="display:flex;gap:8px;padding:4px;background:#1e293b;border-radius:12px;">
+      <button id="tab-admin" onclick="switchTab('admin')" class="tab-active" style="padding:8px 20px;border-radius:8px;font-weight:500;border:none;cursor:pointer;transition:all 0.2s;">⚙️ Admin</button>
+      <button id="tab-generator" onclick="switchTab('generator')" class="tab-inactive" style="padding:8px 20px;border-radius:8px;font-weight:500;border:none;cursor:pointer;transition:all 0.2s;">📊 Generator</button>
+    </div>
+  </div>
+</header>
+
+<!-- Main -->
+<main>
+  <div class="max-w-6xl mx-auto" style="padding:24px;">
+
+    <!-- ADMIN VIEW -->
+    <section id="admin-view">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:24px;">
+        <div>
+          <h2 style="font-size:20px;font-weight:600;color:white;margin:0 0 4px;">Component Management</h2>
+          <p style="color:#94a3b8;font-size:14px;margin:0;">Add and manage solar components with tier-based pricing</p>
+        </div>
+        <div style="display:flex;gap:12px;">
+          <button onclick="openImportModal()" class="btn-secondary" style="padding:10px 16px;border-radius:10px;font-weight:500;">📥 Import</button>
+          <button onclick="openAddModal()" class="btn-primary" style="padding:10px 16px;border-radius:10px;font-weight:500;">+ Add Component</button>
+        </div>
+      </div>
+      <div id="components-list"></div>
+      <div id="record-count" style="text-align:right;color:#64748b;font-size:13px;margin-top:8px;"></div>
+    </section>
+
+    <!-- GENERATOR VIEW -->
+    <section id="generator-view" style="display:none;">
+      <h2 style="font-size:20px;font-weight:600;color:white;margin:0 0 4px;">Estimate Generator</h2>
+      <p style="color:#94a3b8;font-size:14px;margin:0 0 24px;">Enter system size to calculate components and pricing</p>
+
+      <div class="glass-card" style="border-radius:16px;padding:24px;margin-bottom:24px;">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;">
+          <div>
+            <label style="display:block;font-size:14px;font-weight:500;color:#cbd5e1;margin-bottom:8px;">System Type</label>
+            <select id="system-type" class="input-field" onchange="updateGridOptions()">
+              <option value="residential">🏠 Residential (DCR)</option>
+              <option value="commercial">🏢 Commercial (NDCR)</option>
+            </select>
+          </div>
+          <div>
+            <label style="display:block;font-size:14px;font-weight:500;color:#cbd5e1;margin-bottom:8px;">Grid Connection</label>
+            <select id="grid-type" class="input-field" onchange="updateBackupHoursVisibility()">
+              <option value="on-grid">⚡ On-Grid</option>
+              <option value="hybrid">🔄 Hybrid</option>
+            </select>
+          </div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end;">
+          <div style="flex:1;min-width:180px;">
+            <label style="display:block;font-size:14px;font-weight:500;color:#cbd5e1;margin-bottom:8px;">System Size (kW)</label>
+            <input type="number" id="system-size" min="0.1" step="0.1" placeholder="e.g., 6.5" class="input-field" style="font-size:18px;">
+          </div>
+          <div id="backup-hours-container" style="flex:1;min-width:180px;display:none;">
+            <label style="display:block;font-size:14px;font-weight:500;color:#cbd5e1;margin-bottom:8px;">Backup Hours</label>
+            <input type="number" id="backup-hours" min="1" step="0.5" value="2" class="input-field">
+          </div>
+          <button onclick="generateEstimate()" class="btn-primary" style="padding:12px 24px;border-radius:10px;font-weight:600;white-space:nowrap;">Generate Estimate</button>
+          <button onclick="resetEstimate()" class="btn-secondary" style="padding:12px 24px;border-radius:10px;font-weight:500;">Reset</button>
+        </div>
+      </div>
+
+      <!-- No Components Warning -->
+      <div id="no-components-warning" class="glass-card" style="border-radius:16px;padding:48px;text-align:center;display:none;">
+        <h3 style="color:white;font-size:18px;font-weight:600;margin:0 0 8px;">No Components Configured</h3>
+        <p style="color:#94a3b8;margin:0 0 16px;">Please add components in the Admin view first</p>
+        <button onclick="switchTab('admin')" class="btn-primary" style="padding:10px 20px;border-radius:10px;font-weight:500;">Go to Admin</button>
+      </div>
+
+      <!-- Results -->
+      <div id="estimate-results" style="display:none;">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
+          <h3 style="font-size:18px;font-weight:600;color:white;margin:0;">Estimate Results</h3>
+          <div style="display:flex;align-items:center;gap:16px;">
+            <button id="toggle-prices" onclick="togglePriceColumn()" style="padding:6px 14px;border-radius:8px;font-size:14px;font-weight:500;background:#334155;color:#cbd5e1;border:none;cursor:pointer;">👁 Show Prices</button>
+            <p style="font-size:14px;color:#94a3b8;margin:0;">System Size: <span id="result-size" style="color:#f59e0b;font-weight:600;"></span> kW</p>
+          </div>
+        </div>
+        <div class="glass-card" style="border-radius:16px;overflow:hidden;">
+          <table style="width:100%;border-collapse:collapse;">
+            <thead style="background:rgba(30,41,59,0.5);">
+              <tr>
+                <th style="padding:12px 16px;text-align:left;font-size:11px;font-weight:600;color:#94a3b8;text-transform:uppercase;letter-spacing:0.05em;">Component</th>
+                <th style="padding:12px 16px;text-align:left;font-size:11px;font-weight:600;color:#94a3b8;text-transform:uppercase;letter-spacing:0.05em;">Details</th>
+                <th style="padding:12px 16px;text-align:left;font-size:11px;font-weight:600;color:#94a3b8;text-transform:uppercase;letter-spacing:0.05em;">Qty</th>
+                <th id="unit-price-header" style="padding:12px 16px;text-align:left;font-size:11px;font-weight:600;color:#94a3b8;text-transform:uppercase;letter-spacing:0.05em;display:none;">Unit Price</th>
+                <th id="total-price-header" style="padding:12px 16px;text-align:left;font-size:11px;font-weight:600;color:#94a3b8;text-transform:uppercase;letter-spacing:0.05em;display:none;">Total</th>
+                <th style="padding:12px 16px;text-align:left;font-size:11px;font-weight:600;color:#94a3b8;text-transform:uppercase;letter-spacing:0.05em;">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="results-table"></tbody>
+            <tfoot style="background:rgba(30,41,59,0.3);">
+              <tr>
+                <td colspan="3" style="padding:16px;text-align:right;font-weight:600;color:white;">Grand Total:</td>
+                <td id="grand-total-unit" style="display:none;"></td>
+                <td id="grand-total" style="padding:16px;font-weight:700;font-size:22px;color:#f59e0b;"></td>
+                <td></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<!-- ADD/EDIT COMPONENT MODAL -->
+<div id="component-modal" class="modal-overlay">
+  <div style="background:#1e293b;border-radius:20px;width:100%;max-width:560px;max-height:90vh;overflow-y:auto;">
+    <div style="padding:24px;border-bottom:1px solid rgba(100,116,139,0.3);">
+      <h3 id="modal-title" style="font-size:20px;font-weight:600;color:white;margin:0;">Add Component</h3>
+    </div>
+    <div style="padding:24px;display:flex;flex-direction:column;gap:16px;">
+      <input type="hidden" id="edit-id">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+        <div>
+          <label style="display:block;font-size:13px;font-weight:500;color:#cbd5e1;margin-bottom:6px;">Type *</label>
+          <select id="comp-type" class="input-field" onchange="updatePanelFields()">
+            <option value="">Select type</option>
+            <option value="Panel">☀️ Panel</option>
+            <option value="Inverter">⚡ Inverter</option>
+            <option value="Battery">🔋 Battery</option>
+            <option value="Mounting">🏗️ Mounting</option>
+            <option value="DC Cable">🔌 DC Cable</option>
+            <option value="AC Cable">⚡ AC Cable</option>
+            <option value="MC4 Connector">🔗 MC4 Connector</option>
+            <option value="Earthing Kit">⚡ Earthing Kit</option>
+            <option value="Lightning Arrestor">⛈️ Lightning Arrestor</option>
+            <option value="Other">📦 Other</option>
+          </select>
+        </div>
+        <div>
+          <label style="display:block;font-size:13px;font-weight:500;color:#cbd5e1;margin-bottom:6px;">Name *</label>
+          <input type="text" id="comp-name" placeholder="Component name" class="input-field">
+        </div>
+      </div>
+
+      <!-- Panel Section -->
+      <div id="panel-section" style="display:none;background:rgba(15,23,42,0.5);border:1px solid rgba(245,158,11,0.2);border-radius:12px;padding:16px;">
+        <h4 style="color:#f59e0b;font-size:13px;font-weight:500;margin:0 0 12px;">Panel Configuration</h4>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;">
+          <div>
+            <label style="display:block;font-size:13px;color:#cbd5e1;margin-bottom:6px;">Category</label>
+            <select id="panel-category" class="input-field">
+              <option value="">Select</option>
+              <option value="DCR">DCR (Residential)</option>
+              <option value="NDCR">NDCR (Commercial)</option>
+            </select>
+          </div>
+          <div>
+            <label style="display:block;font-size:13px;color:#cbd5e1;margin-bottom:6px;">Panel Type</label>
+            <input type="text" id="panel-type" placeholder="e.g., 500W" class="input-field">
+          </div>
+        </div>
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:14px;color:#cbd5e1;">
+          <input type="checkbox" id="is-default-panel"> Set as Default Panel
+        </label>
+      </div>
+
+      <!-- Inverter Section -->
+      <div id="inverter-section" style="display:none;background:rgba(15,23,42,0.5);border:1px solid rgba(245,158,11,0.2);border-radius:12px;padding:16px;">
+        <h4 style="color:#f59e0b;font-size:13px;font-weight:500;margin:0 0 12px;">Inverter Configuration</h4>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;">
+          <div>
+            <label style="display:block;font-size:13px;color:#cbd5e1;margin-bottom:6px;">Tier</label>
+            <select id="inverter-tier" class="input-field">
+              <option value="">Select</option>
+              <option value="DCR">DCR</option>
+              <option value="NDCR">NDCR</option>
+            </select>
+          </div>
+          <div>
+            <label style="display:block;font-size:13px;color:#cbd5e1;margin-bottom:6px;">Category</label>
+            <select id="inverter-category" class="input-field">
+              <option value="">Select</option>
+              <option value="On-Grid">On-Grid</option>
+              <option value="Hybrid">Hybrid</option>
+              <option value="Off-Grid">Off-Grid</option>
+            </select>
+          </div>
+          <div>
+            <label style="display:block;font-size:13px;color:#cbd5e1;margin-bottom:6px;">Capacity (kW)</label>
+            <input type="number" id="inverter-capacity" min="0.5" step="0.1" placeholder="5" class="input-field">
+          </div>
+          <div>
+            <label style="display:block;font-size:13px;color:#cbd5e1;margin-bottom:6px;">Phase Type</label>
+            <select id="phase-type" class="input-field">
+              <option value="">Select</option>
+              <option value="Single Phase">Single Phase</option>
+              <option value="Three Phase">Three Phase</option>
+            </select>
+          </div>
+          <div>
+            <label style="display:block;font-size:13px;color:#cbd5e1;margin-bottom:6px;">MPPT Count</label>
+            <input type="number" id="mppt-count" min="1" step="1" placeholder="2" class="input-field">
+          </div>
+        </div>
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:14px;color:#cbd5e1;">
+          <input type="checkbox" id="is-default-inverter"> Set as Default Inverter
+        </label>
+      </div>
+
+      <!-- Battery Section -->
+      <div id="battery-section" style="display:none;background:rgba(15,23,42,0.5);border:1px solid rgba(245,158,11,0.2);border-radius:12px;padding:16px;">
+        <h4 style="color:#f59e0b;font-size:13px;font-weight:500;margin:0 0 12px;">Battery Configuration</h4>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;">
+          <div>
+            <label style="display:block;font-size:13px;color:#cbd5e1;margin-bottom:6px;">Battery Type</label>
+            <select id="battery-type" class="input-field">
+              <option value="">Select</option>
+              <option value="Lithium">Lithium</option>
+              <option value="LFP">LFP</option>
+              <option value="Lead Acid">Lead Acid</option>
+            </select>
+          </div>
+          <div>
+            <label style="display:block;font-size:13px;color:#cbd5e1;margin-bottom:6px;">Voltage (V)</label>
+            <input type="number" id="battery-voltage" min="12" step="12" placeholder="48" class="input-field" oninput="updateBatteryKwh()">
+          </div>
+          <div>
+            <label style="display:block;font-size:13px;color:#cbd5e1;margin-bottom:6px;">Capacity (Ah)</label>
+            <input type="number" id="battery-ah" min="50" step="10" placeholder="100" class="input-field" oninput="updateBatteryKwh()">
+          </div>
+          <div>
+            <label style="display:block;font-size:13px;color:#cbd5e1;margin-bottom:6px;">Energy (kWh)</label>
+            <input type="number" id="battery-kwh" readonly class="input-field" style="opacity:0.6;" placeholder="auto">
+          </div>
+        </div>
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:14px;color:#cbd5e1;">
+          <input type="checkbox" id="is-default-battery"> Set as Default Battery
+        </label>
+      </div>
+
+      <!-- Mounting Section -->
+      <div id="mounting-section" style="display:none;background:rgba(15,23,42,0.5);border:1px solid rgba(245,158,11,0.2);border-radius:12px;padding:16px;">
+        <h4 style="color:#f59e0b;font-size:13px;font-weight:500;margin:0 0 12px;">Mounting Configuration</h4>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;">
+          <div>
+            <label style="display:block;font-size:13px;color:#cbd5e1;margin-bottom:6px;">Component Type</label>
+            <select id="mounting-component-type" class="input-field">
+              <option value="">Select</option>
+              <option value="Monorail">Monorail Rail</option>
+              <option value="Mid Clamp">Mid Clamp</option>
+              <option value="End Clamp">End Clamp</option>
+              <option value="L Foot">L Foot</option>
+              <option value="Rail Splice">Rail Splice</option>
+            </select>
+          </div>
+          <div>
+            <label style="display:block;font-size:13px;color:#cbd5e1;margin-bottom:6px;">Set ID</label>
+            <input type="text" id="mounting-set-id" placeholder="e.g., SET_001" class="input-field">
+          </div>
+        </div>
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:14px;color:#cbd5e1;">
+          <input type="checkbox" id="is-default-mounting"> Set as Default Mounting
+        </label>
+      </div>
+
+      <!-- DC Cable Section -->
+      <div id="dc-cable-section" style="display:none;background:rgba(15,23,42,0.5);border:1px solid rgba(245,158,11,0.2);border-radius:12px;padding:16px;">
+        <h4 style="color:#f59e0b;font-size:13px;font-weight:500;margin:0 0 12px;">DC Cable Configuration</h4>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;">
+          <div>
+            <label style="display:block;font-size:13px;color:#cbd5e1;margin-bottom:6px;">Cable Size</label>
+            <select id="dc-cable-size" class="input-field">
+              <option value="">Select</option>
+              <option value="4 sqmm">4 sqmm</option>
+              <option value="6 sqmm">6 sqmm</option>
+              <option value="10 sqmm">10 sqmm</option>
+            </select>
+          </div>
+          <div>
+            <label style="display:block;font-size:13px;color:#cbd5e1;margin-bottom:6px;">Voltage Rating</label>
+            <select id="dc-voltage-rating" class="input-field">
+              <option value="">Select</option>
+              <option value="1000V">1000V</option>
+              <option value="1500V">1500V</option>
+            </select>
+          </div>
+        </div>
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:14px;color:#cbd5e1;">
+          <input type="checkbox" id="is-default-dc-cable"> Set as Default DC Cable
+        </label>
+      </div>
+
+      <!-- AC Cable Section -->
+      <div id="ac-cable-section" style="display:none;background:rgba(15,23,42,0.5);border:1px solid rgba(245,158,11,0.2);border-radius:12px;padding:16px;">
+        <h4 style="color:#f59e0b;font-size:13px;font-weight:500;margin:0 0 12px;">AC Cable Configuration</h4>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;">
+          <div>
+            <label style="display:block;font-size:13px;color:#cbd5e1;margin-bottom:6px;">Core Type</label>
+            <select id="ac-core-type" class="input-field">
+              <option value="">Select</option>
+              <option value="Single Phase">Single Phase (2C+E)</option>
+              <option value="Three Phase">Three Phase (3C+E)</option>
+            </select>
+          </div>
+          <div>
+            <label style="display:block;font-size:13px;color:#cbd5e1;margin-bottom:6px;">Cable Size</label>
+            <select id="ac-cable-size" class="input-field">
+              <option value="">Auto-select</option>
+              <option value="4 sqmm">4 sqmm</option>
+              <option value="6 sqmm">6 sqmm</option>
+              <option value="10 sqmm">10 sqmm</option>
+              <option value="16 sqmm">16 sqmm</option>
+            </select>
+          </div>
+        </div>
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:14px;color:#cbd5e1;">
+          <input type="checkbox" id="is-default-ac-cable"> Set as Default AC Cable
+        </label>
+      </div>
+
+      <!-- MC4 Section -->
+      <div id="mc4-section" style="display:none;background:rgba(15,23,42,0.5);border:1px solid rgba(245,158,11,0.2);border-radius:12px;padding:16px;">
+        <h4 style="color:#f59e0b;font-size:13px;font-weight:500;margin:0 0 12px;">MC4 Connector Configuration</h4>
+        <div style="margin-bottom:12px;">
+          <label style="display:block;font-size:13px;color:#cbd5e1;margin-bottom:6px;">Connector Type</label>
+          <select id="mc4-connector-type" class="input-field">
+            <option value="">Select</option>
+            <option value="MC4 Male">MC4 Male</option>
+            <option value="MC4 Female">MC4 Female</option>
+            <option value="MC4 Pair">MC4 Pair</option>
+          </select>
+        </div>
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:14px;color:#cbd5e1;">
+          <input type="checkbox" id="is-default-mc4"> Set as Default MC4
+        </label>
+      </div>
+
+      <!-- Earthing Kit Section -->
+      <div id="earthing-section" style="display:none;background:rgba(15,23,42,0.5);border:1px solid rgba(245,158,11,0.2);border-radius:12px;padding:16px;">
+        <h4 style="color:#f59e0b;font-size:13px;font-weight:500;margin:0 0 12px;">Earthing Kit Configuration</h4>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;">
+          <div>
+            <label style="display:block;font-size:13px;color:#cbd5e1;margin-bottom:6px;">Earthing Type</label>
+            <select id="earthing-type" class="input-field">
+              <option value="">Select</option>
+              <option value="Chemical Earthing">Chemical Earthing</option>
+              <option value="GI Pipe Earthing">GI Pipe Earthing</option>
+              <option value="Copper Plate Earthing">Copper Plate Earthing</option>
+            </select>
+          </div>
+          <div>
+            <label style="display:block;font-size:13px;color:#cbd5e1;margin-bottom:6px;">Application</label>
+            <select id="earthing-application" class="input-field">
+              <option value="">Select</option>
+              <option value="Panel Structure">Panel Structure</option>
+              <option value="Inverter">Inverter</option>
+              <option value="Lightning Arrestor">Lightning Arrestor</option>
+            </select>
+          </div>
+        </div>
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:14px;color:#cbd5e1;">
+          <input type="checkbox" id="is-default-earthing"> Set as Default Earthing Kit
+        </label>
+      </div>
+
+      <!-- Lightning Arrestor Section -->
+      <div id="arrestor-section" style="display:none;background:rgba(15,23,42,0.5);border:1px solid rgba(245,158,11,0.2);border-radius:12px;padding:16px;">
+        <h4 style="color:#f59e0b;font-size:13px;font-weight:500;margin:0 0 12px;">Lightning Arrestor Configuration</h4>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;">
+          <div>
+            <label style="display:block;font-size:13px;color:#cbd5e1;margin-bottom:6px;">Arrestor Type</label>
+            <select id="arrestor-type" class="input-field">
+              <option value="">Select</option>
+              <option value="ESE Lightning Arrestor">ESE</option>
+              <option value="Conventional Lightning Arrestor">Conventional</option>
+            </select>
+          </div>
+          <div>
+            <label style="display:block;font-size:13px;color:#cbd5e1;margin-bottom:6px;">Coverage Radius (m)</label>
+            <input type="number" id="coverage-radius" min="0" step="1" placeholder="100" class="input-field">
+          </div>
+          <div>
+            <label style="display:block;font-size:13px;color:#cbd5e1;margin-bottom:6px;">Pole Height (m)</label>
+            <input type="number" id="pole-height" min="0" step="0.5" placeholder="5" class="input-field">
+          </div>
+        </div>
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:14px;color:#cbd5e1;">
+          <input type="checkbox" id="is-default-arrestor"> Set as Default Arrestor
+        </label>
+      </div>
+
+      <!-- Common Fields -->
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+        <div>
+          <label style="display:block;font-size:13px;color:#cbd5e1;margin-bottom:6px;">Brand</label>
+          <input type="text" id="comp-brand" placeholder="e.g., SunPower" class="input-field">
+        </div>
+        <div>
+          <label style="display:block;font-size:13px;color:#cbd5e1;margin-bottom:6px;">Model</label>
+          <input type="text" id="comp-model" placeholder="e.g., SPR-400" class="input-field">
+        </div>
+      </div>
+      <div>
+        <label style="display:block;font-size:13px;color:#cbd5e1;margin-bottom:6px;">Unit Price (₹) *</label>
+        <input type="number" id="comp-price" min="0" step="0.01" placeholder="0.00" class="input-field">
+      </div>
+      <div style="background:rgba(15,23,42,0.5);border:1px solid rgba(100,116,139,0.3);border-radius:12px;padding:16px;">
+        <h4 style="color:#f59e0b;font-size:13px;font-weight:500;margin:0 0 12px;">Tier Rules</h4>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+          <div>
+            <label style="display:block;font-size:13px;color:#cbd5e1;margin-bottom:6px;">Min kW</label>
+            <input type="number" id="comp-min-kw" min="0" step="0.1" placeholder="0" class="input-field">
+          </div>
+          <div>
+            <label style="display:block;font-size:13px;color:#cbd5e1;margin-bottom:6px;">Max kW</label>
+            <input type="number" id="comp-max-kw" min="0" step="0.1" placeholder="999" class="input-field">
+          </div>
+          <div>
+            <label style="display:block;font-size:13px;color:#cbd5e1;margin-bottom:6px;">Qty per kW</label>
+            <input type="number" id="comp-qty-per-kw" min="0" step="0.01" placeholder="0" class="input-field">
+          </div>
+          <div>
+            <label style="display:block;font-size:13px;color:#cbd5e1;margin-bottom:6px;">Base Qty</label>
+            <input type="number" id="comp-base-qty" min="0" step="1" placeholder="0" class="input-field">
+          </div>
+        </div>
+        <p style="color:#64748b;font-size:12px;margin:8px 0 0;">Formula: (kW × Qty per kW) + Base Qty</p>
+      </div>
+      <div style="display:flex;gap:12px;padding-top:8px;">
+        <button onclick="closeModal()" class="btn-secondary" style="flex:1;padding:10px;border-radius:10px;font-weight:500;">Cancel</button>
+        <button onclick="saveComponent()" class="btn-primary" style="flex:1;padding:10px;border-radius:10px;font-weight:600;">Save Component</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- DELETE MODAL -->
+<div id="delete-modal" class="modal-overlay">
+  <div style="background:#1e293b;border-radius:20px;width:100%;max-width:360px;padding:32px;text-align:center;">
+    <h3 style="color:white;font-size:18px;font-weight:600;margin:0 0 8px;">Delete Component?</h3>
+    <p style="color:#94a3b8;font-size:14px;margin:0 0 24px;">This action cannot be undone.</p>
+    <input type="hidden" id="delete-id">
+    <div style="display:flex;gap:12px;">
+      <button onclick="closeDeleteModal()" class="btn-secondary" style="flex:1;padding:10px;border-radius:10px;font-weight:500;">Cancel</button>
+      <button onclick="confirmDelete()" class="btn-danger" style="flex:1;padding:10px;border-radius:10px;font-weight:500;">Delete</button>
+    </div>
+  </div>
+</div>
+
+<!-- IMPORT MODAL -->
+<div id="import-modal" class="modal-overlay">
+  <div style="background:#1e293b;border-radius:20px;width:100%;max-width:560px;max-height:90vh;overflow-y:auto;">
+    <div style="padding:24px;border-bottom:1px solid rgba(100,116,139,0.3);">
+      <h3 style="font-size:20px;font-weight:600;color:white;margin:0;">Import Components</h3>
+      <p style="color:#94a3b8;font-size:14px;margin:4px 0 0;">Paste CSV data to bulk-import components</p>
+    </div>
+    <div style="padding:24px;display:flex;flex-direction:column;gap:16px;">
+      <p style="color:#64748b;font-size:12px;margin:0;">Format: Type, Name, Brand, Model, UnitPrice, MinKW, MaxKW, QtyPerKW, BaseQty</p>
+      <textarea id="csv-paste" placeholder="Panel,Solar Panel 500W,SunPower,SPR-500,50000,0,999,0,1
+Inverter,On-Grid Inverter 5kW,Growatt,MIC-5000,40000,0,999,0,1" class="input-field" style="height:160px;resize:vertical;font-family:monospace;font-size:13px;"></textarea>
+      <div id="import-preview" style="display:none;">
+        <h4 style="color:white;font-size:15px;font-weight:600;margin:0 0 12px;">Preview</h4>
+        <div id="preview-list" style="display:flex;flex-direction:column;gap:8px;max-height:200px;overflow-y:auto;"></div>
+      </div>
+      <div style="display:flex;gap:12px;">
+        <button onclick="closeImportModal()" class="btn-secondary" style="flex:1;padding:10px;border-radius:10px;font-weight:500;">Cancel</button>
+        <button onclick="previewImport()" id="preview-btn" class="btn-primary" style="flex:1;padding:10px;border-radius:10px;font-weight:500;">Preview</button>
+        <button onclick="executeImport()" id="import-btn" class="btn-primary" style="flex:1;padding:10px;border-radius:10px;font-weight:500;display:none;">Import All</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast-container"></div>
+
+<script>
+  // ── State ────────────────────────────────────────────────────────────────────
+  let components = [];
+  let currentEstimate = [];
+  let showPrices = false;
+  let pendingImportData = [];
+  let _uid = 1;
+  const CURRENCY = '₹';
+
+  // ── Helpers ──────────────────────────────────────────────────────────────────
+  function uid() { return 'c' + (_uid++); }
+  function escHtml(s) { if (s == null) return ''; const d = document.createElement('div'); d.textContent = String(s); return d.innerHTML; }
+  function showToast(msg, type = 'success') {
+    const c = document.getElementById('toast-container');
+    const t = document.createElement('div');
+    t.className = 'toast toast-' + type;
+    t.textContent = msg;
+    c.appendChild(t);
+    setTimeout(() => t.remove(), 3000);
+  }
+  function openModal(id) { document.getElementById(id).classList.add('open'); }
+  function closeModalById(id) { document.getElementById(id).classList.remove('open'); }
+
+  // ── Tabs ─────────────────────────────────────────────────────────────────────
+  function switchTab(tab) {
+    const isAdmin = tab === 'admin';
+    document.getElementById('admin-view').style.display = isAdmin ? '' : 'none';
+    document.getElementById('generator-view').style.display = isAdmin ? 'none' : '';
+    document.getElementById('tab-admin').className = isAdmin ? 'tab-active' : 'tab-inactive';
+    document.getElementById('tab-generator').className = isAdmin ? 'tab-inactive' : 'tab-active';
+    if (!isAdmin) {
+      document.getElementById('no-components-warning').style.display = components.length ? 'none' : 'block';
+    }
+  }
+
+  // ── Grid / Backup ────────────────────────────────────────────────────────────
+  function updateGridOptions() {
+    const st = document.getElementById('system-type').value;
+    const gt = document.getElementById('grid-type');
+    gt.innerHTML = st === 'commercial'
+      ? '<option value="on-grid">⚡ On-Grid</option><option value="off-grid">🔋 Off-Grid</option><option value="hybrid">🔄 Hybrid</option>'
+      : '<option value="on-grid">⚡ On-Grid</option><option value="hybrid">🔄 Hybrid</option>';
+    updateBackupHoursVisibility();
+  }
+  function updateBackupHoursVisibility() {
+    const g = document.getElementById('grid-type').value;
+    document.getElementById('backup-hours-container').style.display = g === 'on-grid' ? 'none' : '';
+  }
+
+  // ── Component Type Sections ───────────────────────────────────────────────────
+  function updatePanelFields() {
+    const type = document.getElementById('comp-type').value;
+    const sectionMap = { Panel:'panel-section', Inverter:'inverter-section', Battery:'battery-section',
+      Mounting:'mounting-section', 'DC Cable':'dc-cable-section', 'AC Cable':'ac-cable-section',
+      'MC4 Connector':'mc4-section', 'Earthing Kit':'earthing-section', 'Lightning Arrestor':'arrestor-section' };
+    Object.values(sectionMap).forEach(id => document.getElementById(id).style.display = 'none');
+    if (sectionMap[type]) document.getElementById(sectionMap[type]).style.display = 'block';
+  }
+  function updateBatteryKwh() {
+    const v = parseFloat(document.getElementById('battery-voltage').value) || 0;
+    const a = parseFloat(document.getElementById('battery-ah').value) || 0;
+    document.getElementById('battery-kwh').value = (v && a) ? ((v * a) / 1000).toFixed(2) : '';
+  }
+
+  // ── Admin Render ──────────────────────────────────────────────────────────────
+  function renderComponents() {
+    const el = document.getElementById('components-list');
+    const rc = document.getElementById('record-count');
+    if (!components.length) {
+      el.innerHTML = `<div class="glass-card" style="border-radius:16px;padding:48px;text-align:center;">
+        <p style="color:#cbd5e1;margin:0 0 4px;">No components yet</p>
+        <p style="color:#64748b;font-size:14px;margin:0;">Click "Add Component" to get started</p>
+      </div>`;
+      rc.textContent = ''; return;
+    }
+    const groups = {};
+    components.forEach(c => { if (!groups[c.type]) groups[c.type] = []; groups[c.type].push(c); });
+    const icons = { Panel:'☀️', Inverter:'⚡', Battery:'🔋', Mounting:'🏗️', 'DC Cable':'🔌',
+      'AC Cable':'⚡', 'MC4 Connector':'🔗', 'Earthing Kit':'⚡', 'Lightning Arrestor':'⛈️', Other:'📦' };
+    el.innerHTML = Object.entries(groups).map(([type, items]) => {
+      const rows = items.map(c => {
+        const isDef = c.is_default_panel||c.is_default_inverter||c.is_default_battery||c.is_default_mounting
+          ||c.is_default_dc_cable||c.is_default_ac_cable||c.is_default_mc4||c.is_default_earthing||c.is_default_arrestor;
+        let specs = '';
+        if (c.type==='Panel') specs = escHtml(c.panel_type||'-');
+        else if (c.type==='Inverter') specs = `${c.inverter_capacity||'-'}kW`;
+        else if (c.type==='Battery') specs = `${c.battery_voltage||'-'}V ${c.battery_ah||'-'}Ah`;
+        return `<tr style="border-top:1px solid rgba(100,116,139,0.2);">
+          <td style="padding:10px 16px;color:white;font-weight:500;">${escHtml(c.name)}</td>
+          <td style="padding:10px 16px;color:#cbd5e1;">${escHtml(c.brand||'-')}</td>
+          <td style="padding:10px 16px;color:#94a3b8;font-size:13px;">${specs}</td>
+          <td style="padding:10px 16px;color:#cbd5e1;">${CURRENCY}${Number(c.unit_price).toFixed(2)}</td>
+          <td style="padding:10px 16px;color:#94a3b8;font-size:13px;">${c.min_kw||0}–${c.max_kw||'∞'} kW</td>
+          <td style="padding:10px 16px;">${isDef ? '<span style="background:rgba(245,158,11,0.2);color:#f59e0b;padding:2px 8px;border-radius:6px;font-size:12px;font-weight:600;">✓ Default</span>' : '<span style="color:#475569;font-size:12px;">—</span>'}</td>
+          <td style="padding:10px 16px;">
+            <div style="display:flex;gap:4px;">
+              <button onclick="editComponent('${c.__id}')" style="padding:4px 8px;border-radius:6px;background:rgba(100,116,139,0.2);color:#94a3b8;border:none;cursor:pointer;font-size:13px;" title="Edit">✏️</button>
+              <button onclick="openDeleteModal('${c.__id}')" style="padding:4px 8px;border-radius:6px;background:rgba(153,27,27,0.2);color:#fca5a5;border:none;cursor:pointer;font-size:13px;" title="Delete">🗑️</button>
+            </div>
+          </td>
+        </tr>`;
+      }).join('');
+      return `<div class="glass-card" style="border-radius:16px;overflow:hidden;margin-bottom:12px;">
+        <div style="padding:16px 20px;display:flex;align-items:center;gap:12px;border-bottom:1px solid rgba(100,116,139,0.2);">
+          <span style="font-size:24px;">${icons[type]||'📦'}</span>
+          <div>
+            <div style="font-weight:600;color:white;">${escHtml(type)}</div>
+            <div style="font-size:13px;color:#94a3b8;">${items.length} item${items.length!==1?'s':''}</div>
+          </div>
+        </div>
+        <div style="overflow-x:auto;">
+          <table style="width:100%;border-collapse:collapse;">
+            <thead><tr style="background:rgba(15,23,42,0.3);">
+              ${['Name','Brand','Specs','Price','Tier','Default','Actions'].map(h=>`<th style="padding:8px 16px;text-align:left;font-size:11px;font-weight:600;color:#64748b;text-transform:uppercase;">${h}</th>`).join('')}
+            </tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
+      </div>`;
+    }).join('');
+    rc.textContent = `${components.length} component${components.length!==1?'s':''}`;
+  }
+
+  // ── Modal Open/Close ──────────────────────────────────────────────────────────
+  function resetModalFields() {
+    const ids = ['comp-type','comp-name','comp-brand','comp-model','comp-price',
+      'comp-min-kw','comp-max-kw','comp-qty-per-kw','comp-base-qty',
+      'panel-category','panel-type','inverter-tier','inverter-category','inverter-capacity',
+      'phase-type','mppt-count','battery-type','battery-voltage','battery-ah','battery-kwh',
+      'mounting-component-type','mounting-set-id','dc-cable-size','dc-voltage-rating',
+      'ac-core-type','ac-cable-size','mc4-connector-type','earthing-type','earthing-application',
+      'arrestor-type','coverage-radius','pole-height'];
+    ids.forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+    ['is-default-panel','is-default-inverter','is-default-battery','is-default-mounting',
+     'is-default-dc-cable','is-default-ac-cable','is-default-mc4','is-default-earthing','is-default-arrestor']
+    .forEach(id => { const el = document.getElementById(id); if (el) el.checked = false; });
+    updatePanelFields();
+  }
+
+  function openAddModal() {
+    document.getElementById('modal-title').textContent = 'Add Component';
+    document.getElementById('edit-id').value = '';
+    resetModalFields();
+    openModal('component-modal');
+  }
+  function closeModal() { closeModalById('component-modal'); }
+
+  function editComponent(id) {
+    const c = components.find(x => x.__id === id);
+    if (!c) return;
+    document.getElementById('modal-title').textContent = 'Edit Component';
+    document.getElementById('edit-id').value = id;
+    resetModalFields();
+    const set = (eid, val) => { const el = document.getElementById(eid); if (el && val != null) el.value = val; };
+    const setc = (eid, val) => { const el = document.getElementById(eid); if (el) el.checked = !!val; };
+    set('comp-type', c.type); set('comp-name', c.name); set('comp-brand', c.brand);
+    set('comp-model', c.model); set('comp-price', c.unit_price);
+    set('comp-min-kw', c.min_kw); set('comp-max-kw', c.max_kw);
+    set('comp-qty-per-kw', c.quantity_per_kw); set('comp-base-qty', c.base_quantity);
+    if (c.type==='Panel') { set('panel-category',c.panel_category); set('panel-type',c.panel_type); setc('is-default-panel',c.is_default_panel); }
+    else if (c.type==='Inverter') { set('inverter-tier',c.inverter_tier); set('inverter-category',c.inverter_category); set('inverter-capacity',c.inverter_capacity); set('phase-type',c.phase_type); set('mppt-count',c.mppt_count); setc('is-default-inverter',c.is_default_inverter); }
+    else if (c.type==='Battery') { set('battery-type',c.battery_type); set('battery-voltage',c.battery_voltage); set('battery-ah',c.battery_ah); set('battery-kwh',c.battery_kwh); setc('is-default-battery',c.is_default_battery); }
+    else if (c.type==='Mounting') { set('mounting-component-type',c.mounting_component_type); set('mounting-set-id',c.mounting_set_id); setc('is-default-mounting',c.is_default_mounting); }
+    else if (c.type==='DC Cable') { set('dc-cable-size',c.cable_size); set('dc-voltage-rating',c.voltage_rating); setc('is-default-dc-cable',c.is_default_dc_cable); }
+    else if (c.type==='AC Cable') { set('ac-core-type',c.core_type); set('ac-cable-size',c.cable_size); setc('is-default-ac-cable',c.is_default_ac_cable); }
+    else if (c.type==='MC4 Connector') { set('mc4-connector-type',c.connector_type); setc('is-default-mc4',c.is_default_mc4); }
+    else if (c.type==='Earthing Kit') { set('earthing-type',c.earthing_type); set('earthing-application',c.earthing_application); setc('is-default-earthing',c.is_default_earthing); }
+    else if (c.type==='Lightning Arrestor') { set('arrestor-type',c.arrestor_type); set('coverage-radius',c.coverage_radius); set('pole-height',c.pole_height); setc('is-default-arrestor',c.is_default_arrestor); }
+    updatePanelFields();
+    openModal('component-modal');
+  }
+
+  // ── Save Component ────────────────────────────────────────────────────────────
+  function saveComponent() {
+    const editId = document.getElementById('edit-id').value;
+    const type = document.getElementById('comp-type').value;
+    const name = document.getElementById('comp-name').value.trim();
+    const price = parseFloat(document.getElementById('comp-price').value);
+    if (!type) { showToast('Select a type', 'error'); return; }
+    if (!name) { showToast('Enter a name', 'error'); return; }
+    if (isNaN(price) || price < 0) { showToast('Enter a valid price', 'error'); return; }
+
+    const d = {
+      __id: editId || uid(), type, name,
+      brand: document.getElementById('comp-brand').value.trim(),
+      model: document.getElementById('comp-model').value.trim(),
+      unit_price: price,
+      min_kw: parseFloat(document.getElementById('comp-min-kw').value) || 0,
+      max_kw: parseFloat(document.getElementById('comp-max-kw').value) || 999,
+      quantity_per_kw: parseFloat(document.getElementById('comp-qty-per-kw').value) || 0,
+      base_quantity: parseInt(document.getElementById('comp-base-qty').value) || 0,
+    };
+
+    if (type==='Panel') { d.panel_category=document.getElementById('panel-category').value; d.panel_type=document.getElementById('panel-type').value; d.is_default_panel=document.getElementById('is-default-panel').checked; }
+    else if (type==='Inverter') { d.inverter_tier=document.getElementById('inverter-tier').value; d.inverter_category=document.getElementById('inverter-category').value; d.inverter_capacity=parseFloat(document.getElementById('inverter-capacity').value)||0; d.phase_type=document.getElementById('phase-type').value; d.mppt_count=parseInt(document.getElementById('mppt-count').value)||0; d.is_default_inverter=document.getElementById('is-default-inverter').checked; }
+    else if (type==='Battery') { d.battery_type=document.getElementById('battery-type').value; d.battery_voltage=parseInt(document.getElementById('battery-voltage').value)||0; d.battery_ah=parseInt(document.getElementById('battery-ah').value)||0; d.battery_kwh=parseFloat(document.getElementById('battery-kwh').value)||0; d.is_default_battery=document.getElementById('is-default-battery').checked; }
+    else if (type==='Mounting') { d.mounting_component_type=document.getElementById('mounting-component-type').value; d.mounting_set_id=document.getElementById('mounting-set-id').value; d.is_default_mounting=document.getElementById('is-default-mounting').checked; }
+    else if (type==='DC Cable') { d.cable_size=document.getElementById('dc-cable-size').value; d.voltage_rating=document.getElementById('dc-voltage-rating').value; d.is_default_dc_cable=document.getElementById('is-default-dc-cable').checked; }
+    else if (type==='AC Cable') { d.core_type=document.getElementById('ac-core-type').value; d.cable_size=document.getElementById('ac-cable-size').value; d.is_default_ac_cable=document.getElementById('is-default-ac-cable').checked; }
+    else if (type==='MC4 Connector') { d.connector_type=document.getElementById('mc4-connector-type').value; d.is_default_mc4=document.getElementById('is-default-mc4').checked; }
+    else if (type==='Earthing Kit') { d.earthing_type=document.getElementById('earthing-type').value; d.earthing_application=document.getElementById('earthing-application').value; d.is_default_earthing=document.getElementById('is-default-earthing').checked; }
+    else if (type==='Lightning Arrestor') { d.arrestor_type=document.getElementById('arrestor-type').value; d.coverage_radius=parseFloat(document.getElementById('coverage-radius').value)||0; d.pole_height=parseFloat(document.getElementById('pole-height').value)||0; d.is_default_arrestor=document.getElementById('is-default-arrestor').checked; }
+
+    if (editId) { const i = components.findIndex(c=>c.__id===editId); if (i>=0) components[i]=d; }
+    else components.push(d);
+
+    closeModal();
+    renderComponents();
+    showToast(editId ? 'Component updated' : 'Component added');
+  }
+
+  // ── Delete ────────────────────────────────────────────────────────────────────
+  function openDeleteModal(id) { document.getElementById('delete-id').value = id; openModal('delete-modal'); }
+  function closeDeleteModal() { closeModalById('delete-modal'); }
+  function confirmDelete() {
+    const id = document.getElementById('delete-id').value;
+    components = components.filter(c => c.__id !== id);
+    closeDeleteModal(); renderComponents(); showToast('Deleted');
+  }
+
+  // ── Import ────────────────────────────────────────────────────────────────────
+  function openImportModal() {
+    document.getElementById('csv-paste').value = '';
+    document.getElementById('import-preview').style.display = 'none';
+    document.getElementById('preview-btn').style.display = '';
+    document.getElementById('import-btn').style.display = 'none';
+    pendingImportData = []; openModal('import-modal');
+  }
+  function closeImportModal() { closeModalById('import-modal'); pendingImportData = []; }
+  function previewImport() {
+    const csv = document.getElementById('csv-paste').value.trim();
+    if (!csv) { showToast('Enter CSV data', 'error'); return; }
+    pendingImportData = csv.split('\n').filter(l=>l.trim()).map(line => {
+      const p = line.split(',').map(s=>s.trim());
+      if (!p[0]||!p[1]) return null;
+      return { __id:uid(), type:p[0], name:p[1], brand:p[2]||'', model:p[3]||'',
+        unit_price:parseFloat(p[4])||0, min_kw:parseFloat(p[5])||0,
+        max_kw:parseFloat(p[6])||999, quantity_per_kw:parseFloat(p[7])||0, base_quantity:parseInt(p[8])||0 };
+    }).filter(Boolean);
+    if (!pendingImportData.length) { showToast('No valid rows', 'error'); return; }
+    document.getElementById('preview-list').innerHTML = pendingImportData.map((item,i)=>`
+      <div style="background:rgba(30,41,59,0.7);border-radius:10px;padding:10px 14px;">
+        <div style="font-weight:500;color:white;font-size:14px;">${i+1}. ${escHtml(item.name)}</div>
+        <div style="color:#94a3b8;font-size:12px;margin-top:2px;">Type: ${escHtml(item.type)} | Price: ${CURRENCY}${item.unit_price}</div>
+      </div>`).join('');
+    document.getElementById('import-preview').style.display = 'block';
+    document.getElementById('preview-btn').style.display = 'none';
+    document.getElementById('import-btn').style.display = '';
+  }
+  function executeImport() {
+    if (!pendingImportData.length) return;
+    components.push(...pendingImportData);
+    closeImportModal(); renderComponents();
+    showToast(`Imported ${pendingImportData.length} components`);
+    pendingImportData = [];
+  }
+
+  // ── Estimate Generation ───────────────────────────────────────────────────────
+  function extractWattage(str) {
+    if (!str) return null;
+    const m = String(str).match(/(\d+(?:\.\d+)?)\s*W/i);
+    return m ? parseFloat(m[1]) : null;
+  }
+  function getAutoCableSize(kw) {
+    if (kw<=3) return '4 sqmm'; if (kw<=8) return '6 sqmm'; if (kw<=15) return '10 sqmm'; return '16 sqmm';
+  }
+  function calcMounting(panels) {
+    const rows = Math.ceil(panels/2), rails = rows*2;
+    return { rails, midClamps:Math.max(panels-rows,0), endClamps:rows*4, lFoots:rails*3, railSplices:Math.ceil(rails/2) };
+  }
+
+  function generateEstimate() {
+    const size = parseFloat(document.getElementById('system-size').value);
+    const systemType = document.getElementById('system-type').value;
+    const gridType = document.getElementById('grid-type').value;
+    const backupHours = parseFloat(document.getElementById('backup-hours').value)||2;
+    if (!size||size<=0) { showToast('Enter a valid system size', 'error'); return; }
+    if (!components.length) { showToast('No components configured', 'error'); return; }
+
+    const inTier = c => size>=(c.min_kw||0) && size<(c.max_kw||999);
+    const byType = t => components.filter(c=>c.type===t);
+    currentEstimate = [];
+    let panelQty = 0;
+
+    // Panels
+    const cat = systemType==='residential' ? 'DCR' : 'NDCR';
+    const panels = byType('Panel').filter(c=>inTier(c)&&c.is_default_panel&&c.panel_category===cat);
+    if (!panels.length) { showToast('No default panel for this config', 'error'); return; }
+    panels.forEach(c => {
+      const w = extractWattage(c.panel_type);
+      const qty = w ? Math.ceil((size*1000)/w) : Math.ceil(size*(c.quantity_per_kw||0)+(c.base_quantity||0));
+      panelQty = Math.max(panelQty, qty);
+      currentEstimate.push({...c, calculated_qty:qty, override_qty:null});
+    });
+
+    // Inverters
+    const gridCat = {' on-grid':'On-Grid','hybrid':'Hybrid','off-grid':'Off-Grid'}[gridType] ||
+      (gridType==='on-grid'?'On-Grid':gridType==='hybrid'?'Hybrid':'Off-Grid');
+    const inverters = byType('Inverter').filter(c=>inTier(c)&&c.is_default_inverter&&(c.inverter_category||'').toLowerCase()===gridCat.toLowerCase());
+    if (!inverters.length) { showToast('No default inverter for this config', 'error'); return; }
+    inverters.forEach(c => {
+      const qty = Math.ceil(size/(c.inverter_capacity||1));
+      currentEstimate.push({...c, calculated_qty:qty, override_qty:null});
+    });
+
+    // Batteries
+    if (gridType==='hybrid'||gridType==='off-grid') {
+      byType('Battery').filter(c=>inTier(c)&&c.is_default_battery).forEach(c=>{
+        const qty = c.battery_kwh>0 ? Math.ceil((size*0.6*backupHours)/c.battery_kwh) : 0;
+        currentEstimate.push({...c, calculated_qty:qty, override_qty:null});
+      });
+    }
+
+    // Mounting
+    if (panelQty>0) {
+      const defMount = byType('Mounting').find(c=>inTier(c)&&c.is_default_mounting);
+      if (defMount) {
+        const setId = defMount.mounting_set_id;
+        const m = calcMounting(panelQty);
+        byType('Mounting').filter(c=>c.mounting_set_id===setId&&inTier(c)).forEach(c=>{
+          const qMap = {Monorail:m.rails,'Mid Clamp':m.midClamps,'End Clamp':m.endClamps,'L Foot':m.lFoots,'Rail Splice':m.railSplices};
+          const qty = qMap[c.mounting_component_type]??Math.ceil(size*(c.quantity_per_kw||0)+(c.base_quantity||0));
+          currentEstimate.push({...c, calculated_qty:qty, override_qty:null});
+        });
+      }
+    }
+
+    // DC Cable
+    byType('DC Cable').filter(c=>inTier(c)&&c.is_default_dc_cable).forEach(c=>{
+      currentEstimate.push({...c, calculated_qty:Math.max(Math.ceil(size*15),10), override_qty:null});
+    });
+
+    // AC Cable
+    byType('AC Cable').filter(c=>inTier(c)&&c.is_default_ac_cable).forEach(c=>{
+      currentEstimate.push({...c, calculated_qty:Math.ceil(size*5), override_qty:null, selected_cable_size:c.cable_size||getAutoCableSize(size)});
+    });
+
+    // MC4
+    if (panelQty>0) {
+      byType('MC4 Connector').filter(c=>inTier(c)&&c.is_default_mc4).forEach(c=>{
+        currentEstimate.push({...c, calculated_qty:Math.ceil(panelQty/10)*2, override_qty:null});
+      });
+    }
+
+    // Earthing
+    byType('Earthing Kit').filter(c=>inTier(c)&&c.is_default_earthing).forEach(c=>{
+      const qty = systemType==='residential'?(size<=5?2:3):(size<=30?4:5);
+      currentEstimate.push({...c, calculated_qty:qty, override_qty:null});
+    });
+
+    // Arrestor
+    byType('Lightning Arrestor').filter(c=>inTier(c)&&c.is_default_arrestor).forEach(c=>{
+      const qty = size<=10?0:size<=50?1:Math.ceil(size/50);
+      if (qty>0) currentEstimate.push({...c, calculated_qty:qty, override_qty:null});
+    });
+
+    if (!currentEstimate.length) { showToast('No matching components found', 'error'); return; }
+    document.getElementById('result-size').textContent = size;
+    document.getElementById('estimate-results').style.display = 'block';
+    renderEstimate();
+  }
+
+  function renderEstimate() {
+    const tbody = document.getElementById('results-table');
+    let total = 0;
+    tbody.innerHTML = currentEstimate.map((item, idx) => {
+      const qty = item.override_qty !== null ? item.override_qty : item.calculated_qty;
+      const lineTotal = qty * item.unit_price;
+      total += lineTotal;
+      let details = escHtml((item.brand||'')+(item.model?' '+item.model:''));
+      if (item.type==='Panel') details = `<span style="color:#f59e0b;">${escHtml(item.panel_type||'-')}</span> <span style="color:#94a3b8;font-size:12px;">${item.panel_category||''}</span>`;
+      else if (item.type==='Inverter') details = `<span style="color:#4ade80;">${item.inverter_capacity}kW</span> <span style="color:#94a3b8;font-size:12px;">${item.phase_type||''}</span>`;
+      else if (item.type==='Battery') details = `<span style="color:#f472b6;">${item.battery_voltage}V/${item.battery_ah}Ah</span>`;
+      else if (item.type==='DC Cable') details = `<span style="color:#60a5fa;">${escHtml(item.cable_size||'-')} ${escHtml(item.voltage_rating||'')}</span>`;
+      else if (item.type==='AC Cable') details = `<span style="color:#4ade80;">${escHtml(item.selected_cable_size||item.cable_size||'-')}</span>`;
+      const phide = showPrices?'':'display:none;';
+      return `<tr style="border-top:1px solid rgba(100,116,139,0.2);">
+        <td style="padding:12px 16px;"><div style="font-weight:500;color:white;">${escHtml(item.name)}</div><div style="font-size:12px;color:#64748b;">${escHtml(item.type)}</div></td>
+        <td style="padding:12px 16px;font-size:14px;">${details}</td>
+        <td style="padding:12px 16px;color:${item.override_qty!==null?'#f59e0b':'#cbd5e1'};font-weight:${item.override_qty!==null?'600':'400'};">${qty}</td>
+        <td style="padding:12px 16px;color:#cbd5e1;${phide}">${CURRENCY}${item.unit_price.toFixed(2)}</td>
+        <td style="padding:12px 16px;color:white;font-weight:500;${phide}">${CURRENCY}${lineTotal.toFixed(2)}</td>
+        <td style="padding:12px 16px;">
+          <div style="display:flex;gap:4px;">
+            <button onclick="changeQty(${idx},-1)" style="padding:3px 8px;border-radius:6px;background:rgba(239,68,68,0.2);color:#fca5a5;border:none;cursor:pointer;font-size:13px;">−</button>
+            <button onclick="changeQty(${idx},1)" style="padding:3px 8px;border-radius:6px;background:rgba(245,158,11,0.2);color:#f59e0b;border:none;cursor:pointer;font-size:13px;">+</button>
+            <button onclick="removeItem(${idx})" style="padding:3px 8px;border-radius:6px;background:rgba(100,116,139,0.2);color:#94a3b8;border:none;cursor:pointer;font-size:13px;">✕</button>
+          </div>
+        </td>
+      </tr>`;
+    }).join('');
+    document.getElementById('grand-total').textContent = CURRENCY + total.toFixed(2);
+  }
+
+  function changeQty(idx, delta) {
+    const item = currentEstimate[idx]; if (!item) return;
+    const cur = item.override_qty!==null ? item.override_qty : item.calculated_qty;
+    const next = Math.max(0, cur+delta);
+    item.override_qty = next!==item.calculated_qty ? next : null;
+    renderEstimate();
+  }
+  function removeItem(idx) { currentEstimate.splice(idx,1); renderEstimate(); showToast('Removed'); }
+
+  function togglePriceColumn() {
+    showPrices = !showPrices;
+    const btn = document.getElementById('toggle-prices');
+    btn.textContent = showPrices ? '👁 Hide Prices' : '👁 Show Prices';
+    btn.style.background = showPrices ? 'rgba(245,158,11,0.2)' : '#334155';
+    btn.style.color = showPrices ? '#f59e0b' : '#cbd5e1';
+    document.getElementById('unit-price-header').style.display = showPrices ? '' : 'none';
+    document.getElementById('total-price-header').style.display = showPrices ? '' : 'none';
+    document.getElementById('grand-total-unit').style.display = showPrices ? '' : 'none';
+    renderEstimate();
+  }
+
+  function resetEstimate() {
+    document.getElementById('system-size').value = '';
+    document.getElementById('estimate-results').style.display = 'none';
+    currentEstimate = [];
+  }
+
+  // ── Init ─────────────────────────────────────────────────────────────────────
+  renderComponents();
+</script>
+</body>
+</html>
